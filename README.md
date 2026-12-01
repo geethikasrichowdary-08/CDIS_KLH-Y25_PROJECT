@@ -1,5 +1,17 @@
 # Cloud-Based EV Charging Station Management System
 
+### 🌐 Live Website: [https://telangana-ev-portal-umber.vercel.app](https://telangana-ev-portal-umber.vercel.app)
+
+Open the link above to use the portal directly in your browser — no installation needed.
+
+**Demo logins:**
+
+| Role | Email | Password |
+|---|---|---|
+| Customer | customer@gmail.com | Customer@123 |
+| Admin | admin@telanganaev.gov.in | Admin@123 |
+| Service Person | service@telanganaev.gov.in | Service@123 |
+
 ## Project Overview
 
 The **Cloud-Based EV Charging Station Management System** is a cloud-based application designed to manage electric vehicle (EV) charging stations, charger availability, charging sessions, energy consumption, and station monitoring through one centralized platform.
