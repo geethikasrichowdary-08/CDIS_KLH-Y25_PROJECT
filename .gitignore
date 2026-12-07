@@ -20,6 +20,8 @@ npm-debug.log*
 .env
 .env.*
 !.env.example
+vercel-token.txt
+.vercel-token
 
 # tooling / OS
 .freebuff/

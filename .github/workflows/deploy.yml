@@ -1,0 +1,38 @@
+name: Deploy to Vercel
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: vercel-production
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Link the Vercel project
+        run: |
+          mkdir -p .vercel
+          printf '%s' '{"projectId":"prj_5ipKteWULqyuDBte7CvcSRG1pJA0","orgId":"team_RW13ebj6MpNDsPAirofIr3ah","projectName":"telangana-ev-portal"}' > .vercel/project.json
+
+      - name: Deploy to production
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::warning::VERCEL_TOKEN secret is not set, so this run did not deploy. Add it under Settings > Secrets and variables > Actions to turn on automatic deploys."
+            exit 0
+          fi
+          npx --yes vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN"
