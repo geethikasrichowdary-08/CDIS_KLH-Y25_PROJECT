@@ -16,13 +16,15 @@ import {
 } from 'lucide-react';
 import { StationMap } from '../components/StationMap';
 import { BookingModal } from '../components/BookingModal';
+import { LocationAutocomplete, useDatasetLocations } from '../components/LocationAutocomplete';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-import { calculateRouteMetrics, fetchRoadRoute, TELANGANA_LOCATIONS } from '../utils/geoDistance';
+import { calculateRouteMetrics, fetchRoadRoute } from '../utils/geoDistance';
 
 export const RoutePlanner = ({ openAuthModal }) => {
   const { user, vehicles, activeVehicle, isAuthenticated } = useAuth();
   const { t } = useLanguage();
+  const { locations: datasetLocations } = useDatasetLocations();
 
   // Quick Presets
   const presets = [
@@ -30,11 +32,13 @@ export const RoutePlanner = ({ openAuthModal }) => {
     { label: 'Gachibowli to RGIA Airport (NH-44)', start: 'Gachibowli', dest: 'Shamshabad' },
     { label: 'Secunderabad to Warangal (NH-163)', start: 'Secunderabad', dest: 'Warangal' },
     { label: 'LB Nagar to Suryapet (NH-65)', start: 'LB Nagar', dest: 'Suryapet' },
-    { label: 'Kukatpally to LB Nagar', start: 'Kukatpally', dest: 'LB Nagar' }
+    { label: 'Adilabad to Karimnagar', start: 'Adilabad', dest: 'Karimnagar' }
   ];
 
   const [startPoint, setStartPoint] = useState('Tank Bund');
   const [destination, setDestination] = useState('Bachupally');
+  const [startOverride, setStartOverride] = useState(null);
+  const [destOverride, setDestOverride] = useState(null);
   const [soc, setSoc] = useState(25); // 25% battery SoC
   const [allStations, setAllStations] = useState([]);
   const [recommendedStation, setRecommendedStation] = useState(null);
@@ -49,11 +53,22 @@ export const RoutePlanner = ({ openAuthModal }) => {
 
     let cancelled = false;
     const controller = new AbortController();
-    setRouteMetrics(calculateRouteMetrics(startPoint, destination));
+    setRouteMetrics(
+      calculateRouteMetrics(startPoint, destination, {
+        startOverride,
+        destOverride,
+        dynamicLocations: datasetLocations
+      })
+    );
     setRouteLoading(true);
 
     const timer = setTimeout(() => {
-      fetchRoadRoute(startPoint, destination, { signal: controller.signal })
+      fetchRoadRoute(startPoint, destination, {
+        signal: controller.signal,
+        startOverride,
+        destOverride,
+        dynamicLocations: datasetLocations
+      })
         .then((metrics) => {
           if (!cancelled) setRouteMetrics(metrics);
         })
@@ -61,14 +76,14 @@ export const RoutePlanner = ({ openAuthModal }) => {
         .finally(() => {
           if (!cancelled) setRouteLoading(false);
         });
-    }, 450);
+    }, 350);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
       controller.abort();
     };
-  }, [startPoint, destination]);
+  }, [startPoint, destination, startOverride, destOverride, datasetLocations]);
 
   // Fetch stations for recommendation
   useEffect(() => {
@@ -160,6 +175,8 @@ export const RoutePlanner = ({ openAuthModal }) => {
                     key={idx}
                     type="button"
                     onClick={() => {
+                      setStartOverride(null);
+                      setDestOverride(null);
                       setStartPoint(p.start);
                       setDestination(p.dest);
                     }}
@@ -175,7 +192,7 @@ export const RoutePlanner = ({ openAuthModal }) => {
               </div>
             </div>
 
-            {/* Start and Destination Inputs with Live Geocode */}
+            {/* Start and Destination Inputs with Live Dataset Auto-Suggestion */}
             <div className="space-y-3 pt-1">
               <div>
                 <label className="block text-xs font-bold text-slate-300 mb-1 flex items-center justify-between">
@@ -184,16 +201,27 @@ export const RoutePlanner = ({ openAuthModal }) => {
                     Lat: {routeMetrics.startCoord.lat.toFixed(4)}, Lng: {routeMetrics.startCoord.lng.toFixed(4)}
                   </span>
                 </label>
-                <div className="relative">
-                  <MapPin className="w-4 h-4 text-emerald-400 absolute left-3 top-2.5" />
-                  <input
-                    type="text"
-                    value={startPoint}
-                    onChange={(e) => setStartPoint(e.target.value)}
-                    placeholder="e.g. Tank Bund, Secunderabad, Gachibowli..."
-                    className="w-full bg-slate-800 border border-slate-700 rounded-xl pl-9 pr-3 py-2 text-xs text-white font-medium focus:outline-none focus:border-emerald-500"
-                  />
-                </div>
+                <LocationAutocomplete
+                  value={startPoint}
+                  onChange={(val) => {
+                    setStartPoint(val);
+                    setStartOverride(null);
+                  }}
+                  onSelect={(item) => {
+                    if (!item) {
+                      setStartOverride(null);
+                      return;
+                    }
+                    if (item.lat && item.lng) {
+                      setStartOverride({ lat: item.lat, lng: item.lng, name: item.label });
+                    }
+                  }}
+                  locationsProp={datasetLocations}
+                  placeholder="Type start area, district, or station..."
+                  icon={MapPin}
+                  iconClassName="text-emerald-400"
+                  inputClassName="w-full bg-slate-800 border border-slate-700 rounded-xl pl-10 pr-8 py-2 text-xs text-white font-medium focus:outline-none focus:border-emerald-500"
+                />
               </div>
 
               <div>
@@ -203,16 +231,27 @@ export const RoutePlanner = ({ openAuthModal }) => {
                     Lat: {routeMetrics.destCoord.lat.toFixed(4)}, Lng: {routeMetrics.destCoord.lng.toFixed(4)}
                   </span>
                 </label>
-                <div className="relative">
-                  <MapPin className="w-4 h-4 text-teal-400 absolute left-3 top-2.5" />
-                  <input
-                    type="text"
-                    value={destination}
-                    onChange={(e) => setDestination(e.target.value)}
-                    placeholder="e.g. Bachupally, Shamshabad, Warangal, Suryapet..."
-                    className="w-full bg-slate-800 border border-slate-700 rounded-xl pl-9 pr-3 py-2 text-xs text-white font-medium focus:outline-none focus:border-emerald-500"
-                  />
-                </div>
+                <LocationAutocomplete
+                  value={destination}
+                  onChange={(val) => {
+                    setDestination(val);
+                    setDestOverride(null);
+                  }}
+                  onSelect={(item) => {
+                    if (!item) {
+                      setDestOverride(null);
+                      return;
+                    }
+                    if (item.lat && item.lng) {
+                      setDestOverride({ lat: item.lat, lng: item.lng, name: item.label });
+                    }
+                  }}
+                  locationsProp={datasetLocations}
+                  placeholder="Type destination area, district, or station..."
+                  icon={MapPin}
+                  iconClassName="text-teal-400"
+                  inputClassName="w-full bg-slate-800 border border-slate-700 rounded-xl pl-10 pr-8 py-2 text-xs text-white font-medium focus:outline-none focus:border-emerald-500"
+                />
               </div>
             </div>
 

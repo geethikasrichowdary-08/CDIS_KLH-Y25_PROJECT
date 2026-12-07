@@ -20,11 +20,12 @@ import {
 } from 'lucide-react';
 import { StationMap } from '../components/StationMap';
 import { BookingModal } from '../components/BookingModal';
+import { LocationAutocomplete } from '../components/LocationAutocomplete';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useSocket } from '../context/SocketContext';
 
-export const StationSearch = ({ openAuthModal }) => {
+export const StationSearch = ({ openAuthModal, initialSearchTerm = '' }) => {
   const { user, isAuthenticated, activeVehicle } = useAuth();
   const { t } = useLanguage();
   const { liveEvent } = useSocket();
@@ -37,7 +38,7 @@ export const StationSearch = ({ openAuthModal }) => {
   const [suggestions, setSuggestions] = useState([]);
 
   // Search & Filter states
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState(initialSearchTerm);
   const [selectedConnector, setSelectedConnector] = useState('');
   const [selectedVehicleType, setSelectedVehicleType] = useState('');
   const [selectedAmenity, setSelectedAmenity] = useState('');
@@ -45,6 +46,12 @@ export const StationSearch = ({ openAuthModal }) => {
   const [sortBy, setSortBy] = useState('recommended'); // 'recommended', 'cheapest', 'rating'
   const [activeTab, setActiveTab] = useState('all'); // 'all', 'favourites'
   const [statusNotice, setStatusNotice] = useState('');
+
+  useEffect(() => {
+    if (initialSearchTerm) {
+      setSearchTerm(initialSearchTerm);
+    }
+  }, [initialSearchTerm]);
 
   // Auto-apply connector filter from activeVehicle if set
   useEffect(() => {
@@ -69,9 +76,14 @@ export const StationSearch = ({ openAuthModal }) => {
       const res = await fetch(`/api/stations?${params.toString()}`);
       if (res.ok) {
         const data = await res.json();
-        setStations(data.stations || []);
-        if (data.stations.length > 0 && !selectedStation) {
-          setSelectedStation(data.stations[0]);
+        const list = data.stations || [];
+        setStations(list);
+        if (list.length > 0) {
+          setSelectedStation((prev) =>
+            prev && list.some((s) => s.station_id === prev.station_id) ? prev : list[0]
+          );
+        } else {
+          setSelectedStation(null);
         }
       }
     } catch (err) {
@@ -251,24 +263,22 @@ export const StationSearch = ({ openAuthModal }) => {
       <div className="p-4 rounded-2xl bg-slate-850 border border-slate-800 space-y-3 shadow-lg">
         <div className="flex flex-col lg:flex-row gap-3">
           
-          {/* Search Input */}
+          {/* Search Input with Live Dataset Auto-Suggestions */}
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-            <input
-              type="text"
+            <LocationAutocomplete
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(val) => setSearchTerm(val)}
+              onSelect={(item) => {
+                if (!item) return;
+                if (item.type === 'station' && item.station_id) {
+                  const matched = stations.find((s) => s.station_id === item.station_id);
+                  if (matched) setSelectedStation(matched);
+                }
+              }}
               placeholder={t('search_placeholder')}
-              className="w-full bg-slate-800 text-slate-100 border border-slate-700 rounded-xl pl-10 pr-4 py-2 text-xs sm:text-sm focus:outline-none focus:border-emerald-500"
+              icon={Search}
+              iconClassName="text-slate-400"
             />
-            {searchTerm && (
-              <button
-                onClick={() => setSearchTerm('')}
-                className="absolute right-3 top-2.5 text-slate-400 hover:text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
           </div>
 
           {/* Quick Filter Selectors */}

@@ -45,6 +45,7 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useSocket } from '../context/SocketContext';
 import { TELANGANA_LOCATIONS } from '../utils/geoDistance';
+import { LocationAutocomplete } from '../components/LocationAutocomplete';
 
 export const AdminDashboard = () => {
   const { user } = useAuth();
@@ -90,6 +91,7 @@ export const AdminDashboard = () => {
   const [importedStations, setImportedStations] = useState([]);
   const [csvLoading, setCsvLoading] = useState(false);
   const [dispatchPorts, setDispatchPorts] = useState([]);
+  const [adminStationFilter, setAdminStationFilter] = useState('');
 
   // New Fault Dispatch
   const [showDispatchModal, setShowDispatchModal] = useState(false);
@@ -288,23 +290,14 @@ export const AdminDashboard = () => {
     }
   };
 
-  // Pre-load Telangana Bunk Dataset with 1-click
+  // Pre-load full 269-station Telangana EV Dataset with 1-click
   const handleLoadTelanganaDataset = async () => {
-    const sampleCsv = `station_id,station_name,district_or_city,area,exact_street_address,pincode,latitude,longitude,operator,total_ports,tariff_inr_per_kwh
-TG-BUN-101,Bachupally Express EV Bunk,Hyderabad,Bachupally,Bachupally Crossroads near VNR College,500090,17.5323,78.3678,TSSPDCL,6,18.5
-TG-BUN-102,Tank Bund Necklace Road Bunk,Hyderabad,Tank Bund,Near Buddha Statue Lake View,500080,17.4239,78.4738,Tata Power EZ Charge,8,20.0
-TG-BUN-103,Medchal Highway Gateway Bunk,Medchal,Medchal,NH-44 Nagpur Highway Checkpost,501401,17.6294,78.4814,Jio-bp pulse,6,19.0
-TG-BUN-104,Karimnagar Smart City Bunk,Karimnagar,Karimnagar,Collectorate Complex Road,505001,18.4386,79.1288,Zeon Charging,4,18.0
-TG-BUN-105,Nizamabad Junction Fast Bunk,Nizamabad,Nizamabad,Armoor Road NH-44 Crossing,503001,18.6725,78.0941,TSSPDCL,6,17.5
-TG-BUN-106,Miyapur Metro Supercharger Bunk,Hyderabad,Miyapur,Opp Miyapur Metro Depot Pillar 210,500049,17.4968,78.3546,Fortum Charge,6,21.0`;
-
-    setCsvText(sampleCsv);
     setCsvLoading(true);
+    setCsvSummary(null);
     try {
-      const res = await fetch('/api/admin/import-csv', {
+      const res = await fetch('/api/admin/import-default-dataset', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ csv_text: sampleCsv })
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
@@ -761,13 +754,23 @@ TG-BUN-106,Miyapur Metro Supercharger Bunk,Hyderabad,Miyapur,Opp Miyapur Metro D
               <p className="text-xs text-slate-400">All registered charging stations live on the public portal map.</p>
             </div>
             
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="w-64">
+                <LocationAutocomplete
+                  value={adminStationFilter}
+                  onChange={setAdminStationFilter}
+                  placeholder="Filter bunks by area, district..."
+                  icon={Search}
+                  iconClassName="text-slate-400"
+                  inputClassName="w-full bg-slate-800 text-white border border-slate-700 rounded-lg pl-9 pr-8 py-1.5 text-xs focus:outline-none focus:border-emerald-500"
+                />
+              </div>
               <button
                 onClick={handleLoadTelanganaDataset}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-500/20 hover:bg-teal-500/30 text-teal-300 border border-teal-500/40 text-xs font-bold transition-colors"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>+ Load 6 Telangana Highway Bunks</span>
+                <span>+ Sync 269 Telangana Stations</span>
               </button>
 
               <button
@@ -780,7 +783,15 @@ TG-BUN-106,Miyapur Metro Supercharger Bunk,Hyderabad,Miyapur,Opp Miyapur Metro D
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {stations.map(st => (
+            {stations
+              .filter((st) => {
+                const q = adminStationFilter.trim().toLowerCase();
+                if (!q) return true;
+                return `${st.station_id} ${st.station_name} ${st.area} ${st.district_or_city} ${st.pincode} ${st.operator}`
+                  .toLowerCase()
+                  .includes(q);
+              })
+              .map(st => (
               <div key={st.station_id} className="p-4 rounded-2xl bg-slate-850 border border-slate-800 space-y-3">
                 <div className="flex items-start justify-between">
                   <div>
@@ -845,7 +856,7 @@ TG-BUN-106,Miyapur Metro Supercharger Bunk,Hyderabad,Miyapur,Opp Miyapur Metro D
                 className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-600 hover:to-emerald-600 text-slate-950 font-black text-xs shadow-md transition-all flex items-center gap-1.5"
               >
                 <Sparkles className="w-4 h-4" />
-                <span>1-Click Load 6 Telangana Bunks</span>
+                <span>1-Click Sync 269 Telangana Bunks</span>
               </button>
               <a
                 href="/api/admin/csv/template/blank"

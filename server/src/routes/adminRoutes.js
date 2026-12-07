@@ -246,6 +246,45 @@ TG-HYD-100,Rangareddy,Gachibowli,Zeon Highway Oasis,Wipro Circle Financial Distr
 // Bulk Import Stations via CSV / pasted dataset (robust quoted-field parser)
 router.post('/import-csv', authenticate, requireRole('admin'), upload.single('file'), importDatasetHandler);
 
+// 1-Click Load / Sync full 269-station Telangana EV CSV dataset from server/data/telangana_ev_dataset.csv
+router.post('/import-default-dataset', authenticate, requireRole('admin'), async (req, res) => {
+  try {
+    const fs = require('fs');
+    const path = require('path');
+    const { importStationsFromCsv } = require('../utils/datasetImporter');
+    const datasetPath = path.resolve(__dirname, '../../data/telangana_ev_dataset.csv');
+    if (!fs.existsSync(datasetPath)) {
+      return res.status(404).json({ error: 'Built-in Telangana CSV dataset file was not found.' });
+    }
+    const csvContent = fs.readFileSync(datasetPath, 'utf-8');
+    const { error, summary, new_stations } = await importStationsFromCsv(csvContent, { upsertExisting: true });
+    if (error) return res.status(400).json({ error });
+
+    await logAudit({
+      req,
+      action: 'DEFAULT_DATASET_SYNC',
+      affectedType: 'stations',
+      affectedId: 'TS-EV-DATASET',
+      newValue: { total: summary.successful_imports }
+    });
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('station_created', { bulk: true, count: summary.successful_imports });
+      io.emit('station_availability_updated', {});
+    }
+
+    res.json({
+      message: `Full Telangana EV dataset loaded: ${summary.successful_imports} verified stations across 18 districts are now live!`,
+      summary,
+      new_stations: new_stations.slice(0, 30)
+    });
+  } catch (err) {
+    console.error('Default dataset sync error:', err);
+    res.status(500).json({ error: 'Failed to load built-in dataset.' });
+  }
+});
+
 
 // CSV Export for Stations, Bookings, Faults
 router.get('/export-csv/:entity', authenticate, requireRole('admin'), async (req, res) => {

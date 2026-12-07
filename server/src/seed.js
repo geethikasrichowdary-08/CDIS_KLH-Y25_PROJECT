@@ -1,11 +1,27 @@
 const bcrypt = require('bcryptjs');
+const fs = require('fs');
+const path = require('path');
 const { run, get, query, initDb } = require('./db');
+const { importStationsFromCsv } = require('./utils/datasetImporter');
+
+const ensureFullDatasetLoaded = async () => {
+  const datasetPath = path.resolve(__dirname, '../data/telangana_ev_dataset.csv');
+  if (!fs.existsSync(datasetPath)) return;
+
+  const marker = await get("SELECT station_id FROM stations WHERE station_id = 'TS-EV-001'");
+  if (marker) return;
+
+  const csvContent = fs.readFileSync(datasetPath, 'utf-8');
+  const { summary } = await importStationsFromCsv(csvContent, { upsertExisting: false });
+  console.log(`Loaded ${summary?.successful_imports || 0} stations from telangana_ev_dataset.csv`);
+};
 
 const seedDatabase = async () => {
   await initDb();
 
   const userCount = await get('SELECT COUNT(*) as count FROM users');
   if (userCount.count > 0) {
+    await ensureFullDatasetLoaded();
     console.log('Database already seeded, skipping seed.');
     return;
   }
@@ -524,6 +540,7 @@ const seedDatabase = async () => {
     ('AUD-3', 'usr-service-1', 'K. Ramesh Kumar (Station Head)', 'service_person', 'MAINTENANCE_LOG', 'maintenance_checklist', 'MNT-001', 'None', 'Completed 9-point weekly safety inspection (PASS)', '183.82.10.9');
   `);
 
+  await ensureFullDatasetLoaded();
   console.log('Telangana EV database seeded successfully!');
 };
 

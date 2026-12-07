@@ -17,6 +17,7 @@ import { useAuth } from './context/AuthContext';
 export function App() {
   const { user, role, isAuthenticated } = useAuth();
   const [currentTab, setCurrentTab] = useState('landing');
+  const [stationSearchQuery, setStationSearchQuery] = useState('');
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalDefaultRole, setAuthModalDefaultRole] = useState('customer');
   const [vehiclesModalOpen, setVehiclesModalOpen] = useState(false);
@@ -24,6 +25,11 @@ export function App() {
   const openAuth = (defaultRole = 'customer') => {
     setAuthModalDefaultRole(defaultRole);
     setAuthModalOpen(true);
+  };
+
+  const navigateToStationSearch = (query = '') => {
+    setStationSearchQuery(query);
+    setCurrentTab('stations');
   };
 
   return (
@@ -43,12 +49,14 @@ export function App() {
           <WelcomeLanding
             setCurrentTab={setCurrentTab}
             openAuthModal={openAuth}
+            onSearchLocation={navigateToStationSearch}
           />
         )}
 
         {currentTab === 'stations' && (
           <StationSearch
             openAuthModal={openAuth}
+            initialSearchTerm={stationSearchQuery}
           />
         )}
 

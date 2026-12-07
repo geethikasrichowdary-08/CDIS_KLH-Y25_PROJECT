@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Zap,
   MapPin,
@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
+import { LocationAutocomplete } from '../components/LocationAutocomplete';
 
 const tickerItems = [
   'Live charger telemetry',
@@ -37,9 +38,10 @@ const tickerItems = [
   'TSREDCO certified network'
 ];
 
-export const WelcomeLanding = ({ setCurrentTab, openAuthModal }) => {
+export const WelcomeLanding = ({ setCurrentTab, openAuthModal, onSearchLocation }) => {
   const { t } = useLanguage();
   const { isAuthenticated, role, quickDemoLogin } = useAuth();
+  const [heroLocation, setHeroLocation] = useState('');
 
   return (
     <div className="pb-20">
@@ -69,7 +71,40 @@ export const WelcomeLanding = ({ setCurrentTab, openAuthModal }) => {
                 {t('tagline')}
               </p>
 
-              <div className="mt-8 flex flex-wrap items-center gap-3">
+              {/* Quick Location Search Bar with Live Dataset Auto-Suggestion */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (onSearchLocation) onSearchLocation(heroLocation);
+                  else setCurrentTab('stations');
+                }}
+                className="mt-7 max-w-xl flex flex-col sm:flex-row gap-2.5"
+              >
+                <div className="flex-1">
+                  <LocationAutocomplete
+                    value={heroLocation}
+                    onChange={setHeroLocation}
+                    onSelect={(item) => {
+                      if (item && onSearchLocation) {
+                        onSearchLocation(item.searchValue || item.label);
+                      }
+                    }}
+                    placeholder={t('search_placeholder')}
+                    icon={Search}
+                    iconClassName="text-emerald-400"
+                    inputClassName="w-full bg-slate-900/90 text-white border border-slate-700/90 rounded-2xl pl-10 pr-9 py-3.5 text-xs sm:text-sm focus:outline-none focus:border-emerald-400 shadow-xl"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="px-6 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2 shrink-0 transition-all"
+                >
+                  <Search className="w-4 h-4 stroke-[2.5]" />
+                  <span>{t('search_station')}</span>
+                </button>
+              </form>
+
+              <div className="mt-5 flex flex-wrap items-center gap-3">
                 <button
                   onClick={() => setCurrentTab('stations')}
                   className="group flex items-center gap-2.5 px-7 py-4 rounded-2xl bg-gradient-to-r from-emerald-400 via-teal-400 to-emerald-500 text-slate-950 font-black text-sm shadow-2xl shadow-emerald-500/30 transition-all hover:scale-[1.03] active:scale-95"

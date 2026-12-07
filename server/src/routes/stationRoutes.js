@@ -45,9 +45,9 @@ router.get('/', async (req, res) => {
     const params = [];
 
     if (q) {
-      sql += ` AND (s.station_name LIKE ? OR s.area LIKE ? OR s.exact_street_address LIKE ? OR s.operator LIKE ? OR s.station_id LIKE ?)`;
+      sql += ` AND (s.station_name LIKE ? OR s.area LIKE ? OR s.district_or_city LIKE ? OR s.pincode LIKE ? OR s.exact_street_address LIKE ? OR s.operator LIKE ? OR s.station_id LIKE ?)`;
       const term = `%${q}%`;
-      params.push(term, term, term, term, term);
+      params.push(term, term, term, term, term, term, term);
     }
     if (pincode) {
       sql += ` AND s.pincode = ?`;
@@ -117,6 +117,126 @@ router.get('/', async (req, res) => {
   } catch (err) {
     console.error('Fetch stations error:', err);
     res.status(500).json({ error: 'Failed to fetch charging stations.' });
+  }
+});
+
+// Auto-suggestion endpoint returning districts, areas, pincodes, and stations from live DB
+router.get('/locations', async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const rows = await query(`
+      SELECT s.station_id, s.district_or_city, s.area, s.station_name, s.exact_street_address,
+             s.pincode, s.latitude, s.longitude, s.operator, s.tariff_inr_per_kwh, s.total_ports,
+             (SELECT COUNT(*) FROM charging_ports cp WHERE cp.station_id = s.station_id AND cp.status = 'Available') as available_ports
+      FROM stations s
+      ORDER BY s.district_or_city ASC, s.area ASC, s.station_name ASC
+    `);
+
+    const districtMap = new Map();
+    const areaMap = new Map();
+    const stationItems = [];
+
+    for (const r of rows) {
+      const distKey = String(r.district_or_city || '').trim().toLowerCase();
+      if (distKey) {
+        const prev = districtMap.get(distKey) || {
+          type: 'district',
+          label: r.district_or_city,
+          subtitle: 'Telangana District / City',
+          district: r.district_or_city,
+          searchValue: r.district_or_city,
+          latSum: 0,
+          lngSum: 0,
+          count: 0
+        };
+        prev.latSum += Number(r.latitude);
+        prev.lngSum += Number(r.longitude);
+        prev.count += 1;
+        districtMap.set(distKey, prev);
+      }
+
+      const areaKey = `${String(r.area || '').trim().toLowerCase()}|${distKey}`;
+      if (r.area) {
+        const prev = areaMap.get(areaKey) || {
+          type: 'area',
+          label: r.area,
+          subtitle: `${r.district_or_city}${r.pincode ? ` • ${r.pincode}` : ''}`,
+          area: r.area,
+          district: r.district_or_city,
+          pincode: r.pincode,
+          searchValue: r.area,
+          latSum: 0,
+          lngSum: 0,
+          count: 0
+        };
+        prev.latSum += Number(r.latitude);
+        prev.lngSum += Number(r.longitude);
+        prev.count += 1;
+        areaMap.set(areaKey, prev);
+      }
+
+      stationItems.push({
+        type: 'station',
+        station_id: r.station_id,
+        label: r.station_name,
+        subtitle: `${r.area}, ${r.district_or_city}${r.pincode ? ` - ${r.pincode}` : ''} • ${r.operator}`,
+        area: r.area,
+        district: r.district_or_city,
+        pincode: r.pincode,
+        address: r.exact_street_address,
+        operator: r.operator,
+        tariff_inr_per_kwh: r.tariff_inr_per_kwh,
+        available_ports: r.available_ports,
+        total_ports: r.total_ports,
+        searchValue: r.station_name,
+        lat: Number(r.latitude),
+        lng: Number(r.longitude)
+      });
+    }
+
+    const districts = Array.from(districtMap.values()).map((d) => ({
+      type: d.type,
+      label: d.label,
+      subtitle: `${d.subtitle} • ${d.count} Station${d.count > 1 ? 's' : ''}`,
+      district: d.district,
+      searchValue: d.searchValue,
+      station_count: d.count,
+      lat: Number((d.latSum / d.count).toFixed(6)),
+      lng: Number((d.lngSum / d.count).toFixed(6))
+    }));
+
+    const areas = Array.from(areaMap.values()).map((a) => ({
+      type: a.type,
+      label: a.label,
+      subtitle: `${a.subtitle} • ${a.count} Station${a.count > 1 ? 's' : ''}`,
+      area: a.area,
+      district: a.district,
+      pincode: a.pincode,
+      searchValue: a.searchValue,
+      station_count: a.count,
+      lat: Number((a.latSum / a.count).toFixed(6)),
+      lng: Number((a.lngSum / a.count).toFixed(6))
+    }));
+
+    let combined = [...areas, ...districts, ...stationItems];
+    if (q) {
+      combined = combined.filter((item) =>
+        `${item.label} ${item.subtitle} ${item.pincode || ''} ${item.address || ''} ${item.station_id || ''}`
+          .toLowerCase()
+          .includes(q)
+      );
+    }
+
+    res.json({
+      total_stations: rows.length,
+      districts,
+      areas,
+      stations: stationItems,
+      suggestions: q ? combined.slice(0, 20) : combined
+    });
+  } catch (err) {
+    console.error('Locations autocomplete error:', err);
+    res.status(500).json({ error: 'Failed to load location suggestions.' });
   }
 });
 
